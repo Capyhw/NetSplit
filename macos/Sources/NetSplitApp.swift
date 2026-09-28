@@ -18,10 +18,10 @@ struct NetSplitApp: App {
             ScrollView {
                 MenuPanel().environmentObject(model)
             }
-            .frame(minWidth: 380, minHeight: 520)
+            .frame(minWidth: 380, minHeight: 420)
             .onAppear { delegate.model = model }
         }
-        .defaultSize(width: 420, height: 640)
+        .defaultSize(width: 420, height: 480)
     }
 }
 
