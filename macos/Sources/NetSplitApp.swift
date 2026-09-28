@@ -34,6 +34,7 @@ final class NetSplitDelegate: NSObject, NSApplicationDelegate {
     private var mainWindow: NSWindow?
     private var mainWindowClosed = false
     private var settingsSubscription: AnyCancellable?
+    private var snapshotSubscription: AnyCancellable?
     private var statusItem: NSStatusItem?
     private var displaySettings = SplitSettings.default
     private var finishedUpdateCleanup = false
@@ -58,15 +59,20 @@ final class NetSplitDelegate: NSObject, NSApplicationDelegate {
                 self?.applyDisplaySettings(settings)
             }
         }
+        if snapshotSubscription == nil {
+            snapshotSubscription = model.$snapshot
+                .map(\.mode)
+                .removeDuplicates()
+                // @Published 在赋值前发布；切到下一次主线程调度后读取最新状态。
+                .receive(on: DispatchQueue.main)
+                .sink { [weak self] _ in self?.updateStatusIcon() }
+        }
     }
 
     private func applyDisplaySettings(_ settings: SplitSettings) {
         displaySettings = settings
         if settings.showInMenuBar, statusItem == nil {
             let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-            item.button?.image = NSImage(systemSymbolName: "network", accessibilityDescription: "网络分流")
-            item.button?.image?.isTemplate = true
-            item.button?.toolTip = "网络分流"
             let menu = NSMenu()
             let open = menu.addItem(withTitle: "打开网络分流", action: #selector(openMainWindow), keyEquivalent: "")
             open.target = self
@@ -79,7 +85,16 @@ final class NetSplitDelegate: NSObject, NSApplicationDelegate {
             NSStatusBar.system.removeStatusItem(item)
             statusItem = nil
         }
+        updateStatusIcon()
         updateDockVisibility()
+    }
+
+    private func updateStatusIcon() {
+        guard let model, let button = statusItem?.button else { return }
+        let title = "网络分流 · \(model.modeTitle)"
+        button.image = NSImage(systemSymbolName: model.menuSymbol, accessibilityDescription: title)
+        button.image?.isTemplate = true
+        button.toolTip = title
     }
 
     private func updateDockVisibility() {
