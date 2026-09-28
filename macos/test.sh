@@ -7,3 +7,6 @@ swiftc -parse-as-library -framework AppKit -framework Network \
   "$ROOT/Sources/SplitEngine.swift" "$ROOT/Sources/SplitSettings.swift" \
   "$ROOT/Tests/RecoveryTests.swift" -o "$TEST_DIR/recovery-tests"
 "$TEST_DIR/recovery-tests"
+swiftc -parse-as-library "$ROOT/Sources/SplitSettings.swift" \
+  "$ROOT/Tests/SettingsTests.swift" -o "$TEST_DIR/settings-tests"
+"$TEST_DIR/settings-tests"

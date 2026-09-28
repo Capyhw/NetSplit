@@ -6,6 +6,8 @@ struct SplitSettings: Codable, Equatable, Sendable {
     var probeHost: String
     var ethernetService: String
     var wifiService: String
+    var showInMenuBar = true
+    var hideDockWhenClosed = true
 
     static let `default` = SplitSettings(
         proxyHost: "",
@@ -70,5 +72,19 @@ struct SplitSettings: Codable, Equatable, Sendable {
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         guard let data = try? encoder.encode(value) else { return }
         try? data.write(to: Self.configFile, options: .atomic)
+    }
+}
+
+extension SplitSettings {
+    // 旧配置没有显示选项时使用默认值，保留原有网络配置。
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        proxyHost = try values.decode(String.self, forKey: .proxyHost)
+        proxyPort = try values.decode(Int.self, forKey: .proxyPort)
+        probeHost = try values.decode(String.self, forKey: .probeHost)
+        ethernetService = try values.decode(String.self, forKey: .ethernetService)
+        wifiService = try values.decode(String.self, forKey: .wifiService)
+        showInMenuBar = try values.decodeIfPresent(Bool.self, forKey: .showInMenuBar) ?? true
+        hideDockWhenClosed = try values.decodeIfPresent(Bool.self, forKey: .hideDockWhenClosed) ?? true
     }
 }

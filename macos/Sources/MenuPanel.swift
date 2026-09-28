@@ -67,6 +67,23 @@ struct MenuPanel: View {
 
     private var settingsCard: some View {
         VStack(alignment: .leading, spacing: 10) {
+            Text("应用显示")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.secondary)
+            Toggle("在菜单栏中显示", isOn: model.binding(\.showInMenuBar))
+                .toggleStyle(.switch)
+                .controlSize(.small)
+                .font(.system(size: 12))
+            Toggle("关闭窗口后隐藏 Dock 图标", isOn: model.binding(\.hideDockWhenClosed))
+                .toggleStyle(.switch)
+                .controlSize(.small)
+                .font(.system(size: 12))
+            Text("关闭后继续运行，可从菜单栏或重新打开应用恢复窗口。")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Divider()
+
             Text("局域网代理")
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(.secondary)

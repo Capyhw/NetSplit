@@ -30,7 +30,7 @@ cd macos
 
 依赖：Xcode Command Line Tools（`swiftc`、`iconutil`）。目前只编 **Apple Silicon**。
 
-打开后显示普通窗口，不占菜单栏位置。关闭窗口后应用继续运行，再次打开会保留已有状态；点击「退出」或按 Cmd-Q 才会退出应用。切换服务顺序需要输入本机密码。
+打开后显示普通窗口，默认同时显示菜单栏图标。关闭窗口后应用继续运行并隐藏 Dock 图标，可从菜单栏或重新打开应用恢复窗口和已有状态；点击「退出」或按 Cmd-Q 才会退出应用。两项显示行为均可在设置中关闭，保存后生效。切换服务顺序需要输入本机密码。
 
 也可从 [Releases](https://github.com/Capyhw/NetSplit/releases) 下载 `.dmg` / `.pkg`。未做 Apple 公证，第一次打开请右键 → 打开。
 
@@ -60,6 +60,8 @@ gh release create v0.3.0 macos/build/*.dmg macos/build/*.pkg --generate-notes
 
 | 项 | 含义 |
 |---|---|
+| 在菜单栏中显示 | 默认开启；菜单栏提供打开窗口、退出入口 |
+| 关闭窗口后隐藏 Dock 图标 | 默认开启；重新打开窗口时恢复 Dock 图标，最小化不隐藏 |
 | 局域网代理 | 例如另一台电脑上的 Clash/HTTP 代理。**留空** = 不走代理，GitLab 走网线直连 |
 | GitLab 域名 | 用来探测网线能否访问（绑定网线网卡测 80/443） |
 | 网卡 | 一般自动识别；USB 网卡名字特殊时再手选 |
@@ -73,7 +75,9 @@ gh release create v0.3.0 macos/build/*.dmg macos/build/*.pkg --generate-notes
   "proxyPort": 0,
   "probeHost": "",
   "ethernetService": "",
-  "wifiService": ""
+  "wifiService": "",
+  "showInMenuBar": true,
+  "hideDockWhenClosed": true
 }
 ```
 
