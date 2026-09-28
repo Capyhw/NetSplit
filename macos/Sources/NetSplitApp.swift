@@ -40,5 +40,7 @@ final class NetSplitDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         model?.busy == true ? .terminateCancel : .terminateNow
     }
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    // 关闭窗口后保留进程和 SplitModel，重新打开时继续显示已有快照。
+    // 真正退出仍由「退出」按钮或 Cmd-Q 触发。
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 }

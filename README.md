@@ -30,7 +30,7 @@ cd macos
 
 依赖：Xcode Command Line Tools（`swiftc`、`iconutil`）。目前只编 **Apple Silicon**。
 
-打开后显示普通窗口，不占菜单栏位置。切换服务顺序需要输入本机密码。
+打开后显示普通窗口，不占菜单栏位置。关闭窗口后应用继续运行，再次打开会保留已有状态；点击「退出」或按 Cmd-Q 才会退出应用。切换服务顺序需要输入本机密码。
 
 也可从 [Releases](https://github.com/Capyhw/NetSplit/releases) 下载 `.dmg` / `.pkg`。未做 Apple 公证，第一次打开请右键 → 打开。
 
