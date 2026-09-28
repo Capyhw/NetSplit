@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "要发布的 tag，例如 v0.3.0（需已存在或将由本次创建）"
+        description: "要发布的 tag，例如 v0.5.0（需已存在；留空只构建）"
         required: false
         default: ""
 
@@ -20,8 +20,21 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
 
-      - name: Build pkg and dmg
+      - name: Check release version
+        env:
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          if [[ "$RELEASE_TAG" == v* ]]; then
+            VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' macos/Info.plist)
+            [[ "$RELEASE_TAG" == "v$VERSION" ]] || { echo "Tag and Info.plist version differ"; exit 1; }
+          fi
+
+      - name: Build desktop packages and toolbox manifest
+        env:
+          NETSPLIT_ARCH: arm64
         run: ./macos/build.sh dist
 
       - name: Upload artifacts
@@ -31,14 +44,19 @@ jobs:
           path: |
             macos/build/*.dmg
             macos/build/*.pkg
+            macos/build/*-macos-*.zip
+            macos/build/shiyong-*.json
 
       - name: Create GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.tag != ''
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ inputs.tag || github.ref_name }}
           files: |
             macos/build/*.dmg
             macos/build/*.pkg
+            macos/build/*-macos-*.zip
+            macos/build/shiyong-*.json
           generate_release_notes: true
           fail_on_unmatched_files: true
         env:

@@ -154,6 +154,14 @@ enum SplitEngine {
     }
 
     static func enableSplit(_ settings: SplitSettings = .load()) throws {
+        let lock = try NetworkChangeLock()
+        defer { lock.unlock() }
+        if FileManager.default.fileExists(atPath: stateFile.path) {
+            guard let state = loadState(), ["split", "off"].contains(state.mode), !state.previousOrder.isEmpty,
+                  state.previousOrder.allSatisfy({ !$0.isEmpty }) else {
+                throw SplitError.privileged("网络恢复记录损坏，未修改网络")
+            }
+        }
         let names = listServices()
         let ethName = detectEthernet(in: names, override: settings.ethernetService)
         let wifiName = detectWiFi(in: names, override: settings.wifiService)
@@ -169,54 +177,73 @@ enum SplitEngine {
         }
         _ = wifiGw
 
-        let prev = loadState()?.previousOrder ?? names
-        let alreadySplit = loadState()?.mode == "split"
-        let keepPrev = alreadySplit ? prev : names
-
+        let previous = loadState()
+        let keepPrev = previous?.mode == "split" ? previous!.previousOrder : serviceOrder().map(\.name)
+        guard !keepPrev.isEmpty else { throw SplitError.privileged("无法读取原始网络顺序，未修改网络") }
         let ordered = reorder(puttingFirst: wifiName, in: names)
-        var commands: [String] = [
-            "/usr/sbin/networksetup -ordernetworkservices " + ordered.map(shQuote).joined(separator: " ")
-        ]
-        var gitlabIPs: [String] = []
+        var commands = ["set -e", "/usr/sbin/networksetup -ordernetworkservices " + ordered.map(shQuote).joined(separator: " ")]
+        var ownedIPs = previous?.mode == "split" ? previous!.gitlabIPs : []
+        if previous?.mode == "split", previous?.ethernetGateway != ethGw, !ownedIPs.isEmpty {
+            throw SplitError.privileged("网关已变化，请先恢复网络再开启分流")
+        }
         if !settings.usesProxy, !settings.probeHost.isEmpty {
-            gitlabIPs = resolveIPv4All(settings.probeHost)
-            for ip in gitlabIPs {
-                commands.append("/sbin/route -n add -host \(shQuote(ip)) \(shQuote(ethGw)) >/dev/null 2>&1 || true")
+            for ip in resolveIPv4All(settings.probeHost) where exactHostGateway(ip) == nil {
+                if !ownedIPs.contains(ip) { ownedIPs.append(ip) }
+                commands.append("/sbin/route -n add -host \(shQuote(ip)) \(shQuote(ethGw))")
             }
         }
-        commands.append(contentsOf: legacyDeleteCommands())
-        try Privileged.run(["/bin/bash", "-lc", commands.joined(separator: "; ")])
-        saveState(mode: "split", previousOrder: keepPrev, ethernetGateway: ethGw, gitlabIPs: gitlabIPs)
+        // 先持久化恢复信息，再执行系统修改；部分失败也可以重试恢复。
+        try saveState(mode: "split", previousOrder: keepPrev, ethernetGateway: ethGw, gitlabIPs: ownedIPs)
+        try Privileged.run(["/bin/bash", "-c", commands.joined(separator: "\n")])
     }
 
     static func disableSplit(_ settings: SplitSettings = .load()) throws {
+        try restoreManagedChanges()
+    }
+
+    /// 没有恢复记录时不猜测网络顺序；失败保留记录，禁止卸载。
+    static func restoreManagedChanges() throws {
+        let lock = try NetworkChangeLock()
+        defer { lock.unlock() }
+        guard FileManager.default.fileExists(atPath: stateFile.path) else { return }
+        guard let state = loadState(), ["split", "off"].contains(state.mode),
+              !state.previousOrder.isEmpty, state.previousOrder.allSatisfy({ !$0.isEmpty }) else {
+            throw SplitError.privileged("网络恢复记录损坏，请先修复记录，应用已保留")
+        }
+        if state.mode == "off" { return }
         let names = listServices()
-        let ethName = detectEthernet(in: names, override: settings.ethernetService)
-        let state = loadState()
-        var commands: [String] = legacyDeleteCommands()
-        for ip in state?.gitlabIPs ?? [] {
-            commands.append("/sbin/route -n delete -host \(shQuote(ip)) >/dev/null 2>&1 || true")
+        guard !names.isEmpty else { throw SplitError.privileged("无法读取网络服务，应用已保留") }
+        let restored = state.previousOrder.filter { names.contains($0) }
+        let ordered = restored + names.filter { !restored.contains($0) }
+        var commands = ["set -e", "/usr/sbin/networksetup -ordernetworkservices " + ordered.map(shQuote).joined(separator: " ")]
+        for ip in state.gitlabIPs {
+            if let gateway = exactHostGateway(ip) {
+                guard gateway == state.ethernetGateway else {
+                    throw SplitError.privileged("路由 \(ip) 已被其他程序修改，请确认后重试恢复")
+                }
+                commands.append("/sbin/route -n delete -host \(shQuote(ip)) \(shQuote(gateway))")
+            }
         }
-        if let prev = state?.previousOrder, !prev.isEmpty {
-            let existing = Set(names)
-            let restored = prev.filter { existing.contains($0) }
-            let missing = names.filter { !restored.contains($0) }
-            commands.insert(
-                "/usr/sbin/networksetup -ordernetworkservices "
-                    + (restored + missing).map(shQuote).joined(separator: " "),
-                at: 0
-            )
-            try Privileged.run(["/bin/bash", "-lc", commands.joined(separator: "; ")])
-            saveState(mode: "off", previousOrder: prev, ethernetGateway: state?.ethernetGateway ?? "", gitlabIPs: [])
-        } else {
-            let ordered = reorder(puttingFirst: ethName, in: names)
-            commands.insert(
-                "/usr/sbin/networksetup -ordernetworkservices " + ordered.map(shQuote).joined(separator: " "),
-                at: 0
-            )
-            try Privileged.run(["/bin/bash", "-lc", commands.joined(separator: "; ")])
-            saveState(mode: "off", previousOrder: names, ethernetGateway: state?.ethernetGateway ?? "", gitlabIPs: [])
+        try Privileged.run(["/bin/bash", "-c", commands.joined(separator: "\n")])
+        guard serviceOrder().map(\.name) == ordered,
+              state.gitlabIPs.allSatisfy({ exactHostGateway($0) == nil }) else {
+            throw SplitError.privileged("网络恢复校验未通过，恢复记录和应用已保留")
         }
+        try saveState(mode: "off", previousOrder: state.previousOrder, ethernetGateway: state.ethernetGateway)
+    }
+
+    static func exactHostGateway(_ ip: String) -> String? {
+        let out = run("/sbin/route", ["-n", "get", "-host", ip], allowFailure: true)
+        var destination = ""
+        var gateway: String?
+        for line in out.split(whereSeparator: \.isNewline) {
+            let pair = line.split(separator: ":", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+            if pair.count == 2 {
+                if pair[0] == "destination" { destination = pair[1] }
+                if pair[0] == "gateway" { gateway = pair[1] }
+            }
+        }
+        return destination == ip ? gateway : nil
     }
 
     // MARK: - Discovery
@@ -475,7 +502,7 @@ enum SplitEngine {
 
     // MARK: - State
 
-    struct SavedState {
+    struct SavedState: Codable {
         var mode: String
         var previousOrder: [String]
         var ethernetGateway: String
@@ -484,6 +511,7 @@ enum SplitEngine {
 
     static func loadState() -> SavedState? {
         guard let raw = try? String(contentsOf: stateFile, encoding: .utf8) else { return nil }
+        if let data = raw.data(using: .utf8), let state = try? JSONDecoder().decode(SavedState.self, from: data) { return state }
         var mode = ""
         var prev = ""
         var gw = ""
@@ -500,16 +528,10 @@ enum SplitEngine {
         return SavedState(mode: mode, previousOrder: order, ethernetGateway: gw, gitlabIPs: ips)
     }
 
-    static func saveState(mode: String, previousOrder: [String], ethernetGateway: String, gitlabIPs: [String] = []) {
-        try? FileManager.default.createDirectory(at: stateDir, withIntermediateDirectories: true)
-        let body = """
-        MODE=\(mode)
-        PREV_ORDER=\(previousOrder.joined(separator: ","))
-        ETH_GW=\(ethernetGateway)
-        GITLAB_IPS=\(gitlabIPs.joined(separator: ","))
-        SAVED_AT=\(ISO8601DateFormatter().string(from: Date()))
-        """
-        try? body.write(to: stateFile, atomically: true, encoding: .utf8)
+    static func saveState(mode: String, previousOrder: [String], ethernetGateway: String, gitlabIPs: [String] = []) throws {
+        try FileManager.default.createDirectory(at: stateDir, withIntermediateDirectories: true)
+        let state = SavedState(mode: mode, previousOrder: previousOrder, ethernetGateway: ethernetGateway, gitlabIPs: gitlabIPs)
+        try JSONEncoder().encode(state).write(to: stateFile, options: .atomic)
     }
 
     // MARK: - Process
@@ -622,4 +644,20 @@ enum Privileged {
             .replacingOccurrences(of: "\"", with: "\\\"")
         return "\"\(escaped)\""
     }
+}
+
+/// CLI 卸载和窗口操作共用锁，禁止同时修改网络。
+final class NetworkChangeLock {
+    private var fd: Int32 = -1
+    init() throws {
+        try FileManager.default.createDirectory(at: SplitEngine.stateDir, withIntermediateDirectories: true)
+        fd = Darwin.open(SplitEngine.stateDir.appendingPathComponent("operation.lock").path, O_CREAT | O_RDWR, S_IRUSR | S_IWUSR)
+        guard fd >= 0 else { throw SplitError.privileged("无法锁定网络恢复记录") }
+        guard flock(fd, LOCK_EX | LOCK_NB) == 0 else {
+            close(fd); fd = -1
+            throw SplitError.privileged("其他网络操作正在进行，请稍后重试")
+        }
+    }
+    func unlock() { if fd >= 0 { flock(fd, LOCK_UN); close(fd); fd = -1 } }
+    deinit { unlock() }
 }

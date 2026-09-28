@@ -8,7 +8,7 @@ APP="$BUILD/NetSplit.app"
 MACOS="$APP/Contents/MacOS"
 SDK="$(xcrun --show-sdk-path)"
 MIN_OS="${MACOSX_DEPLOYMENT_TARGET:-14.0}"
-ARCH="$(uname -m)"
+ARCH="${NETSPLIT_ARCH:-$(uname -m)}"
 BUNDLE_ID="com.weiyuhang.netsplit"
 VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$ROOT/Info.plist")"
 DISPLAY_NAME="网卡分流"
@@ -162,7 +162,7 @@ EOF
 <head><meta charset="utf-8"></head>
 <body style="font-family:-apple-system;font-size:13px;line-height:1.5">
 <p>将「${DISPLAY_NAME}」安装到「应用程序」文件夹。</p>
-<p>安装后菜单栏会出现网线 / Wi-Fi 图标，用于在 Wi-Fi 上网和网线内网之间切换。</p>
+<p>安装后打开独立窗口，用于在 Wi-Fi 上网和网线内网之间切换。</p>
 <p>切换服务顺序时需要输入本机密码。</p>
 </body>
 </html>
@@ -218,6 +218,17 @@ build_dmg() {
   echo "dmg  $dmg"
 }
 
+build_toolbox() {
+  [[ -d "$APP" ]] || build_app
+  local arch="$ARCH"
+  [[ "$arch" != "x86_64" ]] || arch="x64"
+  local asset="${ARTIFACT_NAME}-${VERSION}-macos-${arch}.zip"
+  # 不包含 AppleDouble 元数据，保留可执行权限；包内只有 NetSplit.app。
+  /usr/bin/ditto -c -k --norsrc --keepParent "$APP" "$BUILD/$asset"
+  python3 "$ROOT/packaging/toolbox_manifest.py" "$BUILD/$asset" "$VERSION" "$arch"
+  echo "toolbox $BUILD/$asset"
+}
+
 cmd="${1:-build}"
 case "$cmd" in
   build|"")
@@ -250,23 +261,30 @@ case "$cmd" in
     build_app
     build_dmg
     ;;
+  toolbox)
+    clean_build
+    build_app
+    build_toolbox
+    ;;
   dist)
     clean_build
     build_app
     build_pkg
     build_dmg
+    build_toolbox
     ls -lh "$BUILD"/*.pkg "$BUILD"/*.dmg
     ;;
   *)
     cat <<'EOF'
-用法: build.sh [build|open|install|pkg|dmg|dist]
+用法: build.sh [build|open|install|pkg|dmg|toolbox|dist]
 
   build    只编译 .app
   open     编译并运行
   install  编译并拷到 /Applications
   pkg      生成安装包 .pkg（装到「应用程序」）
   dmg      生成磁盘映像 .dmg（拖到 Applications）
-  dist     同时打 pkg 和 dmg
+  toolbox  生成拾用 ZIP 和 SHA-256 清单
+  dist     同时打 pkg、dmg 和拾用安装包
 
 每个命令都会先清空 build/，再从干净的目录开始编译。
 EOF

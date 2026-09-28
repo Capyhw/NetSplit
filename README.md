@@ -1,6 +1,6 @@
 # NetSplit
 
-macOS 菜单栏小工具：同时连着 **Wi-Fi 和网线** 时，把默认上网切到 Wi-Fi，内网 / GitLab 留在网线。
+macOS 独立窗口工具：同时连着 **Wi-Fi 和网线** 时，把默认上网切到 Wi-Fi，内网 / GitLab 留在网线。
 
 A macOS menu bar app that splits traffic across two interfaces: Wi-Fi for the default internet path, Ethernet for LAN or GitLab.
 
@@ -18,7 +18,7 @@ A macOS menu bar app that splits traffic across two interfaces: Wi-Fi for the de
 
 ## 安装
 
-### 菜单栏 App
+### 窗口 App
 
 ```bash
 cd macos
@@ -30,7 +30,7 @@ cd macos
 
 依赖：Xcode Command Line Tools（`swiftc`、`iconutil`）。目前只编 **Apple Silicon**。
 
-打开后菜单栏会出现图标。切换服务顺序需要输入本机密码。
+打开后显示普通窗口，不占菜单栏位置。切换服务顺序需要输入本机密码。
 
 也可从 [Releases](https://github.com/Capyhw/NetSplit/releases) 下载 `.dmg` / `.pkg`。未做 Apple 公证，第一次打开请右键 → 打开。
 
@@ -88,7 +88,7 @@ NetSplit 改的是系统服务顺序。Clash / mihomo **TUN** 会再插 `utun` �
 
 ```
 macos/
-  Sources/                # SwiftUI 菜单栏
+  Sources/                # SwiftUI 普通窗口
   Resources/icon-1024.png
   build.sh                # build | open | install | pkg | dmg | dist
   packaging/              # pkg 脚本、SetIcon
@@ -99,3 +99,22 @@ macos/
 ## License
 
 MIT
+
+
+## 拾用集成（0.5.0）
+
+NetSplit 保持独立开发和发布，可以独立安装，也可由拾用应用中心下载安装。
+
+```sh
+./macos/build.sh toolbox  # ZIP + SHA-256 清单
+./macos/build.sh dist     # DMG、PKG、ZIP 和清单
+bash macos/test.sh        # 临时目录恢复测试，不修改网络
+```
+
+CI 固定 Apple Silicon，校验 tag 与 Info.plist 版本一致，并上传 ZIP 与 `shiyong-macos-arm64.json`。发布新 Release 后拾用才能一键安装；本地改动不改变已发布的旧包。
+
+拾用安装到自己的用户数据目录，不覆盖 `/Applications/网卡分流.app`。关闭窗口或退出不会恢复网络；从拾用卸载会退出实例、恢复已记录的网络修改并撤销登录启动，失败则保留应用。个人设置保留。
+
+固定 CLI 协议：`--shiyong-protocol`（只读版本）、`--shiyong-prepare-update`（退出实例）、`--shiyong-uninstall`（恢复网络后准备卸载）。不接受任意命令或路径。
+
+恢复不再忽略命令错误，修改前先保存记录。记录损坏、路由被其他程序改动、授权取消或校验失败时停止卸载。无记录不调整网络。新记录使用 JSON，兼容读旧格式，不建议用旧版应用读取新格式记录。
