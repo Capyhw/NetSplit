@@ -88,6 +88,7 @@ build_app() {
   cp "$ROOT/Info.plist" "$APP/Contents/Info.plist"
   echo -n "APPL????" > "$APP/Contents/PkgInfo"
   cp "$ICNS" "$APP/Contents/Resources/AppIcon.icns"
+  cp "$ROOT/Resources/install-update.sh" "$APP/Contents/Resources/install-update.sh"
 
   if command -v codesign >/dev/null; then
     codesign --force --sign - --identifier "$BUNDLE_ID" "$APP" >/dev/null

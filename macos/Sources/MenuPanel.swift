@@ -17,6 +17,17 @@ struct MenuPanel: View {
             if let error = model.errorMessage {
                 errorBanner(error)
             }
+            if let phase = model.updatePhase {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text(phase).font(.system(size: 11))
+                    Spacer(minLength: 0)
+                    if !model.installingUpdate {
+                        Button("取消", action: model.cancelUpdate).controlSize(.small)
+                    }
+                }
+                .accessibilityElement(children: .contain)
+            }
             footer
         }
         .padding(14)
@@ -62,6 +73,7 @@ struct MenuPanel: View {
             }
             .buttonStyle(.plain)
             .help(model.showSettings ? "关闭设置" : "设置")
+            .disabled(model.updating)
         }
     }
 
@@ -132,6 +144,7 @@ struct MenuPanel: View {
         }
         .padding(10)
         .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .disabled(model.updating)
     }
 
     private func servicePicker(_ title: String, selection: Binding<String>) -> some View {
@@ -233,11 +246,13 @@ struct MenuPanel: View {
             Toggle("登录时启动", isOn: launchAtLoginBinding)
                 .toggleStyle(.checkbox)
                 .font(.system(size: 11))
+                .disabled(model.updating)
             Spacer(minLength: 4)
             Button("刷新") { model.refresh() }
                 .disabled(model.busy)
             updateButton
             Button("退出") { model.quit() }
+                .disabled(model.updating)
         }
         .controlSize(.small)
         .font(.system(size: 11))
@@ -267,14 +282,15 @@ struct MenuPanel: View {
     @ViewBuilder
     private var updateButton: some View {
         if let update = model.availableUpdate {
-            Button(action: model.openReleasePage) {
+            Button(action: model.installUpdate) {
                 Label("更新到 v\(update.version)", systemImage: "arrow.down.circle")
             }
             .buttonStyle(.borderedProminent)
-            .help(update.notes)
+            .help("下载并安装更新，完成后自动重启。\n" + update.notes)
+            .disabled(model.busy || model.checkingUpdate)
         } else {
             Button("检查更新") { model.checkForUpdates(manual: true) }
-                .disabled(model.checkingUpdate)
+                .disabled(model.checkingUpdate || model.updating)
         }
     }
 

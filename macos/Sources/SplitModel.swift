@@ -16,6 +16,10 @@ final class SplitModel: ObservableObject {
     @Published var checkingUpdate = false
     @Published var availableUpdate: ReleaseInfo?
     @Published var updateMessage: String?
+    @Published var updatePhase: String?
+    @Published var installingUpdate = false
+    var updating: Bool { updatePhase != nil }
+    private var updateTask: Task<Void, Never>?
 
     private var updateMessageToken = 0
 
@@ -157,7 +161,7 @@ final class SplitModel: ObservableObject {
 
     /// 启动时静默查一次；手动检查才回写 updateMessage。
     func checkForUpdates(manual: Bool) {
-        if manual, checkingUpdate { return }
+        guard !checkingUpdate, !updating else { return }
         checkingUpdate = true
         Task {
             let result = await UpdateChecker.latestRelease()
@@ -166,6 +170,7 @@ final class SplitModel: ObservableObject {
             case .available(let info):
                 availableUpdate = info
             case .upToDate:
+                availableUpdate = nil
                 if manual { showUpdateMessage("已是最新") }
             case .failed:
                 if manual { showUpdateMessage("检查更新失败") }
@@ -173,9 +178,39 @@ final class SplitModel: ObservableObject {
         }
     }
 
-    func openReleasePage() {
-        guard let info = availableUpdate else { return }
-        NSWorkspace.shared.open(info.url)
+    func installUpdate() {
+        guard let info = availableUpdate, !busy, !checkingUpdate else { return }
+        busy = true
+        errorMessage = nil
+        updatePhase = "正在准备更新…"
+        updateTask = Task {
+            var prepared: PreparedUpdate?
+            do {
+                let ready = try await UpdateInstaller.prepare(info) { phase in
+                    await MainActor.run { self.updatePhase = phase }
+                }
+                prepared = ready
+                try Task.checkCancellation()
+                installingUpdate = true
+                updatePhase = "正在安装，即将重启…"
+                try await Task.detached { try UpdateInstaller.handOff(ready) }.value
+                // 独立安装程序已就绪，允许这一次正常退出。
+                busy = false
+                NSApp.terminate(nil)
+            } catch {
+                prepared?.discard()
+                if !Task.isCancelled { errorMessage = "更新失败：\(error.localizedDescription)" }
+                updatePhase = nil
+                installingUpdate = false
+                busy = false
+                updateTask = nil
+            }
+        }
+    }
+
+    func cancelUpdate() {
+        guard !installingUpdate else { return }
+        updateTask?.cancel()
     }
 
     /// 3 秒后自动清空，用递增令牌保证只清掉自己写的那条。
@@ -190,6 +225,7 @@ final class SplitModel: ObservableObject {
     }
 
     private func runChange(_ work: @escaping () throws -> Void) {
+        guard !busy else { return }
         busy = true
         errorMessage = nil
         Task { @MainActor in

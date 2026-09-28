@@ -10,3 +10,8 @@ swiftc -parse-as-library -framework AppKit -framework Network \
 swiftc -parse-as-library "$ROOT/Sources/SplitSettings.swift" \
   "$ROOT/Tests/SettingsTests.swift" -o "$TEST_DIR/settings-tests"
 "$TEST_DIR/settings-tests"
+swiftc -parse-as-library -framework AppKit \
+  "$ROOT/Sources/Version.swift" "$ROOT/Sources/UpdateChecker.swift" \
+  "$ROOT/Sources/UpdateInstaller.swift" "$ROOT/Tests/UpdateTests.swift" -o "$TEST_DIR/update-tests"
+"$TEST_DIR/update-tests"
+python3 "$ROOT/Tests/update_install_test.py"

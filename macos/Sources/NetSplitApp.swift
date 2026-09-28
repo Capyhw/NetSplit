@@ -36,9 +36,14 @@ final class NetSplitDelegate: NSObject, NSApplicationDelegate {
     private var settingsSubscription: AnyCancellable?
     private var statusItem: NSStatusItem?
     private var displaySettings = SplitSettings.default
+    private var finishedUpdateCleanup = false
 
     func configure(model: SplitModel, window: NSWindow) {
         self.model = model
+        if !finishedUpdateCleanup {
+            finishedUpdateCleanup = true
+            UpdateInstaller.finishPreviousUpdate()
+        }
         if mainWindow !== window {
             NotificationCenter.default.removeObserver(self, name: NSWindow.willCloseNotification, object: mainWindow)
             NotificationCenter.default.removeObserver(self, name: NSWindow.didBecomeKeyNotification, object: mainWindow)
