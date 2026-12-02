@@ -121,6 +121,22 @@ struct MenuPanel: View {
                 .textFieldStyle(.roundedBorder)
                 .font(.system(size: 12).monospaced())
 
+            Text("网线直连域名")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.secondary)
+            TextField(
+                "网线直连域名",
+                text: model.binding(\.ethernetHostsText),
+                prompt: Text("intranet.example.com"),
+                axis: .vertical
+            )
+            .textFieldStyle(.roundedBorder)
+            .font(.system(size: 12).monospaced())
+            .lineLimit(2...4)
+            Text("每行一个具体域名。保存后回到主界面应用。")
+                .font(.system(size: 10))
+                .foregroundStyle(.tertiary)
+
             Text("网卡（一般不用改）")
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(.secondary)
@@ -191,6 +207,15 @@ struct MenuPanel: View {
 
     private var actions: some View {
         VStack(spacing: 8) {
+            let canApply = !model.busy && model.snapshot.wifi?.ip != nil && model.snapshot.ethernet?.ip != nil
+            Button(action: model.enableSplit) {
+                labelButton(model.snapshot.mode == .split ? "应用分流配置" : "开启分流", systemImage: "wifi")
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(Color(red: 0.18, green: 0.62, blue: 0.55))
+            .controlSize(.large)
+            .disabled(!canApply)
+
             if model.snapshot.mode == .split {
                 Button(action: model.disableSplit) {
                     labelButton("恢复原有网络", systemImage: "cable.connector")
@@ -198,17 +223,9 @@ struct MenuPanel: View {
                 .buttonStyle(.bordered)
                 .controlSize(.large)
                 .disabled(model.busy)
-            } else {
-                Button(action: model.enableSplit) {
-                    labelButton("开启分流", systemImage: "wifi")
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(Color(red: 0.18, green: 0.62, blue: 0.55))
-                .controlSize(.large)
-                .disabled(model.busy || model.snapshot.wifi?.ip == nil || model.snapshot.ethernet?.ip == nil)
             }
 
-            Text("切换服务顺序需要输入本机密码")
+            Text("修改系统路由和网络服务顺序需要管理员授权")
                 .font(.system(size: 10))
                 .foregroundStyle(.tertiary)
                 .frame(maxWidth: .infinity, alignment: .leading)

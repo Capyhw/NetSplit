@@ -8,11 +8,11 @@ A macOS menu bar app that splits traffic across two interfaces: Wi-Fi for the de
 
 ## 它做什么
 
-插上网线时，macOS 默认几乎所有流量都走网线。NetSplit 只改**网络服务顺序**（可选再加 GitLab 主机路由）：
+插上网线时，macOS 默认几乎所有流量都走网线。NetSplit 可以调整**网络服务顺序**，并为配置的域名添加有线 IPv4 主机路由：
 
 - **开启分流**：Wi-Fi 作为默认出口
-- **网线**：继续承担局域网，或直连 GitLab
-- **恢复**：网线重新排到第一
+- **网线**：继续承担局域网，并直连指定域名
+- **恢复**：还原原有服务顺序，移除 NetSplit 添加的主机路由
 
 不是 VPN，也不接管全部数据包。Clash **TUN 模式**会抢走默认路由，这时应以 Clash 规则为准（见下方说明）。
 
@@ -64,6 +64,7 @@ gh release create v0.3.0 macos/build/*.dmg macos/build/*.pkg --generate-notes
 | 关闭窗口后隐藏 Dock 图标 | 默认开启；重新打开窗口时恢复 Dock 图标，最小化不隐藏 |
 | 局域网代理 | 例如另一台电脑上的 Clash/HTTP 代理。**留空** = 不走代理，GitLab 走网线直连 |
 | GitLab 域名 | 用来探测网线能否访问（绑定网线网卡测 80/443） |
+| 网线直连域名 | 每行一个具体域名，配置局域网代理时也可同时使用 |
 | 网卡 | 一般自动识别；USB 网卡名字特殊时再手选 |
 | 从 gitconfig 读取 | 导入全局 `http.proxy` / `http.<url>.proxy` |
 
@@ -74,12 +75,15 @@ gh release create v0.3.0 macos/build/*.dmg macos/build/*.pkg --generate-notes
   "proxyHost": "",
   "proxyPort": 0,
   "probeHost": "",
+  "ethernetHosts": [],
   "ethernetService": "",
   "wifiService": "",
   "showInMenuBar": true,
   "hideDockWhenClosed": true
 }
 ```
+
+修改网线直连域名后先保存，再从主界面点击「开启分流」或「应用分流配置」。应用时会重新解析各域名的 IPv4，并更新 NetSplit 自己添加的主机路由。
 
 ## 应用内更新
 

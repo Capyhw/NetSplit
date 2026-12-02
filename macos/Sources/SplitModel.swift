@@ -41,8 +41,7 @@ final class SplitModel: ObservableObject {
 
     var modeSubtitle: String {
         switch snapshot.mode {
-        case .split:
-            settings.usesProxy ? "Wi-Fi 上网，内网走网线代理" : "Wi-Fi 上网，GitLab 走网线"
+        case .split: "Wi-Fi 为默认出口"
         case .ethernetFirst: "默认全部走网线"
         case .unknown: "插上网线并连上 Wi-Fi 后再看"
         }
@@ -109,8 +108,17 @@ final class SplitModel: ObservableObject {
             errorMessage = "填写了代理地址时，请同时填写端口"
             return
         }
+        if let host = next.invalidEthernetHost {
+            errorMessage = SplitError.invalidHost(host).localizedDescription
+            return
+        }
+        do {
+            try next.save()
+        } catch {
+            errorMessage = "保存设置失败：\(error.localizedDescription)"
+            return
+        }
         settings = next
-        settings.save()
         showSettings = false
         errorMessage = nil
         refresh()
