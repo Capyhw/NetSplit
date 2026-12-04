@@ -124,15 +124,27 @@ struct MenuPanel: View {
             Text("网线直连域名")
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(.secondary)
-            TextField(
-                "网线直连域名",
-                text: model.binding(\.ethernetHostsText),
-                prompt: Text("intranet.example.com"),
-                axis: .vertical
-            )
-            .textFieldStyle(.roundedBorder)
+            TextEditor(text: model.binding(\.ethernetHostsText))
             .font(.system(size: 12).monospaced())
-            .lineLimit(2...4)
+            .frame(height: 58)
+            .scrollContentBackground(.hidden)
+            .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 5))
+            .overlay {
+                RoundedRectangle(cornerRadius: 5)
+                    .strokeBorder(Color(nsColor: .separatorColor))
+            }
+            .overlay(alignment: .topLeading) {
+                if model.draft.ethernetHostsText.isEmpty {
+                    Text("intranet.example.com")
+                        .font(.system(size: 12).monospaced())
+                        .foregroundStyle(.placeholder)
+                        .padding(.leading, 5)
+                        .padding(.top, 3)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+            .accessibilityLabel("网线直连域名")
             Text("每行一个具体域名。保存后回到主界面应用。")
                 .font(.system(size: 10))
                 .foregroundStyle(.tertiary)
